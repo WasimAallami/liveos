@@ -1,0 +1,59 @@
+name: Build LiveOS 12 ISO
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer live-build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build
+
+      - name: Configurer LiveOS 12
+        run: |
+          mkdir iso-work && cd iso-work
+          lb config \
+            --distribution bookworm \
+            --debian-installer live \
+            --iso-application "LiveOS 12" \
+            --iso-volume "LIVEOS_12" \
+            --image-name "liveos-12" \
+            --archive-areas "main contrib non-free-firmware" \
+            --bootappend-live "boot=live components quiet splash hostname=liveos12 locales=fr_BE.UTF-8 keyboard-layouts=be"
+
+          mkdir -p config/package-lists
+          printf "xorg\nopenbox\nlightdm\nchromium\nnetwork-manager\npulseaudio\ncalamares\ncalamares-settings-debian\n" > config/package-lists/kiosk.list.chroot
+
+          mkdir -p config/includes.chroot/etc
+          echo "liveos12" > config/includes.chroot/etc/hostname
+          printf 'PRETTY_NAME="LiveOS 12"\nNAME="LiveOS"\nVERSION_ID="12"\nVERSION="12"\nID=liveos\nID_LIKE=debian\n' > config/includes.chroot/etc/os-release
+
+          mkdir -p config/includes.chroot/var/www/html
+          cp -r ../index.html config/includes.chroot/var/www/html/
+          for dir in css js images assets; do
+            [ -d "../$dir" ] && cp -r "../$dir" config/includes.chroot/var/www/html/
+          done
+
+          mkdir -p config/includes.chroot/etc/lightdm
+          printf "[Seat:*]\nautologin-user=user\nautologin-user-timeout=0\nuser-session=openbox\n" > config/includes.chroot/etc/lightdm/lightdm.conf
+
+          mkdir -p config/includes.chroot/etc/xdg/openbox
+          printf "xset s off\nxset -dpms\nxset s noblank\nwhile true; do\n  chromium --kiosk --noerrdialogs --disable-infobars --incognito --no-first-run file:///var/www/html/index.html\ndone &\n" > config/includes.chroot/etc/xdg/openbox/autostart
+
+      - name: Compiler l'ISO LiveOS 12
+        run: |
+          cd iso-work
+          sudo lb build
+
+      - name: Publier LiveOS 12 à télécharger
+        uses: actions/upload-artifact@v4
+        with:
+          name: liveos-12-iso
+          path: iso-work/*.iso
