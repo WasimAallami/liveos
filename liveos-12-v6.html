@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LiveOS 12</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,sans-serif;user-select:none}
+body{background:radial-gradient(circle at 60% 45%,#1d4ed8 0%,#3b82f6 32%,#93c5fd 68%,#dbeafe 100%);color:#0f172a;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+/* Écran BIOS plein écran */
+#bios-screen{position:fixed;inset:0;background:#0a192f;color:#e2e8f0;font-family:Consolas,monospace;z-index:3000;display:none;flex-direction:column;padding:24px}
+#bios-screen.active{display:flex}
+.bios-head{background:#1d4ed8;color:#fff;padding:10px 16px;font-weight:bold;display:flex;justify-content:space-between}
+.bios-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;flex:1;margin-top:16px}
+.bios-box{border:1px solid #334155;padding:16px;background:#0f172a}
+.bios-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1e293b;font-size:.9rem}
+/* Écran Redémarrage */
+#reboot-screen{position:fixed;inset:0;background:#0f172a;color:#fff;z-index:2500;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#reboot-screen.active{display:flex}
+.spin{width:40px;height:40px;border:4px solid #334155;border-top-color:#38bdf8;border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* Verrouillage & Licence */
+#lock-screen{position:fixed;inset:0;background:rgba(255,255,255,0.65);backdrop-filter:blur(22px);z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .3s,visibility .3s}
+#lock-screen.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.lock-clock{font-size:4.5rem;font-weight:300}
+.lock-date{font-size:1.15rem;color:#334155;margin-bottom:1.8rem;text-transform:capitalize}
+.user-avatar{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#38bdf8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:700;margin-bottom:.8rem}
+.lic-box{background:rgba(255,255,255,.9);border:1px solid #cbd5e1;padding:16px 20px;border-radius:14px;margin-top:14px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.08);width:340px}
+.lic-in{width:100%;padding:8px 12px;border:1px solid #94a3b8;border-radius:8px;text-align:center;font-family:Consolas,monospace;font-size:1rem;margin:8px 0;outline:none;user-select:text}
+.login-btn{padding:.65rem 1.8rem;background:#2563eb;border:none;color:#fff;border-radius:999px;font-size:.95rem;font-weight:600;cursor:pointer;width:100%}
+.bios-lock-btn{position:absolute;bottom:20px;right:20px;background:#1e293b;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:.82rem}
+.top-bar{height:36px;background:rgba(255,255,255,.84);backdrop-filter:blur(16px);display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:.84rem;border-bottom:1px solid rgba(15,23,42,.1);z-index:100}
+.top-left,.top-right{display:flex;align-items:center;gap:12px}
+.pill{padding:2px 8px;border-radius:999px;font-size:.74rem;font-weight:600}
+.vpn-pill{background:#dcfce7;color:#15803d;display:none}
+.vpn-pill.active{display:inline-block}
+.av-pill{background:#dbeafe;color:#1d4ed8}
+#desktop{flex:1;position:relative;padding:18px}
+.desktop-icons{position:absolute;top:18px;left:18px;display:grid;grid-template-rows:repeat(5,auto);grid-auto-flow:column;gap:12px;z-index:10}
+.d-icon{width:82px;padding:7px 5px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;text-align:center}
+.d-icon:hover{background:rgba(255,255,255,.45)}
+.d-icon-box{width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.9);border:1px solid rgba(15,23,42,.1);display:flex;align-items:center;justify-content:center;font-size:1.4rem}
+.d-icon span{font-size:.75rem;font-weight:600;color:#0f172a;text-shadow:0 1px 4px #fff}
+.search-wrap{position:relative;width:380px;margin:2px auto 0;z-index:50}
+.search-bar{display:flex;align-items:center;background:rgba(255,255,255,.9);border:1px solid rgba(15,23,42,.14);border-radius:999px;padding:7px 15px;gap:8px;box-shadow:0 6px 20px rgba(15,23,42,.1)}
+.search-bar input{flex:1;background:transparent;border:none;font-size:.88rem;outline:none;user-select:text}
+.search-drop{position:absolute;top:44px;left:0;right:0;background:#fff;border:1px solid #e2e8f0;border-radius:12px;display:none;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.15)}
+.search-drop.visible{display:block}
+.search-item{padding:9px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.88rem;border-bottom:1px solid #f1f5f9}
+.search-item:hover{background:#eff6ff}
+.window{position:absolute;background:rgba(255,255,255,.96);color:#0f172a;border:1px solid rgba(15,23,42,.15);border-radius:12px;box-shadow:0 20px 50px rgba(15,23,42,.24);display:none;flex-direction:column;overflow:hidden;min-width:350px;min-height:240px}
+.window.open{display:flex}
+.win-head{height:36px;background:#f1f5f9;padding:0 14px;display:flex;justify-content:space-between;align-items:center;cursor:grab;border-bottom:1px solid #e2e8f0;font-weight:600;font-size:.86rem}
+.close-btn{background:#ef4444;border:none;width:14px;height:14px;border-radius:50%;cursor:pointer}
+.win-body{flex:1;display:flex;overflow:hidden}
+.btn{background:#2563eb;border:none;color:#fff;padding:6px 12px;border-radius:6px;font-size:.82rem;cursor:pointer;font-weight:500}
+.btn.sec{background:#e2e8f0;color:#0f172a}
+.btn.green{background:#16a34a}
+.btn.red{background:#dc2626}
+#home-win{width:480px;height:350px;top:80px;left:140px}
+.app-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px;width:100%;overflow-y:auto;align-content:start}
+.app-tile{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;font-size:.84rem;font-weight:500}
+.app-tile:hover{background:#eff6ff}
+#browser-win{width:680px;height:460px;top:60px;left:160px}
+.browser-bar{display:flex;padding:8px 12px;background:#f1f5f9;gap:8px;border-bottom:1px solid #e2e8f0}
+.browser-bar input{flex:1;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:5px 10px;outline:none;user-select:text}
+#browser-iframe{width:100%;height:100%;border:none}
+#files-win{width:520px;height:350px;top:95px;left:210px}
+.file-list{padding:16px;width:100%;display:flex;flex-direction:column;gap:8px;overflow-y:auto;background:#fff}
+.file-item{display:flex;justify-content:space-between;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:.86rem}
+#store-win{width:560px;height:390px;top:90px;left:190px}
+.store-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:16px;width:100%;overflow-y:auto;background:#fff}
+.store-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+/* Paramètres complets */
+#settings-win{width:760px;height:500px;top:48px;left:100px}
+.set-side{width:210px;background:#f1f5f9;padding:10px;border-right:1px solid #e2e8f0;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.tab-btn{background:transparent;border:none;color:#475569;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:.84rem;font-weight:500}
+.tab-btn.active,.tab-btn:hover{background:#dbeafe;color:#1d4ed8}
+.set-panel{flex:1;padding:18px;overflow-y:auto;display:none;background:#fff}
+.set-panel.active{display:block}
+.set-panel h3{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;font-size:1.05rem}
+.spec-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px}
+.spec-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:.86rem}
+.spec-row:last-child{border-bottom:none}
+.input-sm{padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:.84rem;outline:none;user-select:text}
+/* Antivirus */
+#av-win{width:540px;height:380px;top:85px;left:180px}
+.av-body{padding:18px;flex:1;background:#fff;display:flex;flex-direction:column;gap:12px}
+.prog-bar{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden}
+.prog-fill{height:100%;width:0%;background:#16a34a;transition:width .2s}
+#notepad-win{width:460px;height:340px;top:110px;left:240px}
+#notepad-text{flex:1;width:100%;border:none;padding:14px;font-size:.92rem;resize:none;outline:none;user-select:text}
+#taskmgr-win{width:560px;height:380px;top:85px;left:180px}
+.tm-body{flex:1;padding:16px;background:#fff;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:8px;text-align:left;border-bottom:1px solid #f1f5f9}
+/* Terminal SOMBRE */
+#term-win{width:550px;height:350px;top:115px;left:200px;background:#0d1117;color:#e6edf3;border:1px solid #30363d}
+#term-win .win-head{background:#161b22;color:#e6edf3;border-bottom:1px solid #30363d}
+.term-body{flex:1;padding:14px;font-family:Consolas,monospace;font-size:.86rem;overflow-y:auto;background:#0d1117;color:#3fb950;user-select:text}
+.term-row{display:flex;gap:8px;margin-top:4px}
+#term-in{flex:1;background:transparent;border:none;color:#e6edf3;font-family:inherit;font-size:.86rem;outline:none;user-select:text}
+#custom-win{width:440px;height:300px;top:105px;left:210px}
+.dock{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.86);backdrop-filter:blur(18px);border:1px solid rgba(15,23,42,.12);padding:7px 14px;border-radius:18px;display:flex;align-items:center;gap:9px;z-index:200;box-shadow:0 10px 28px rgba(15,23,42,.15)}
+.dock-icon{width:40px;height:40px;border-radius:11px;background:#fff;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;font-size:1.25rem;cursor:pointer}
+.lock-btn{background:#fee2e2;border:1px solid #fecaca;color:#dc2626;padding:7px 11px;border-radius:10px;cursor:pointer;font-size:.8rem;font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- BIOS Plein Écran -->
+<div id="bios-screen">
+    <div class="bios-head"><span>LiveOS UEFI BIOS Utility v12.4.0 — CMOS Setup</span><span>NVIDIA RTX 4090 GOP Active</span></div>
+    <div class="bios-grid">
+        <div class="bios-box">
+            <h4 style="color:#38bdf8;margin-bottom:10px">Informations Matérielles</h4>
+            <div class="bios-row"><span>OS Target</span><span>LiveOS 12 (Linux Kernel 6.11)</span></div>
+            <div class="bios-row"><span>GPU Primary</span><span>NVIDIA GeForce RTX 4090 24GB</span></div>
+            <div class="bios-row"><span>Mémoire RAM</span><span>32768 MB DDR5 6000MHz</span></div>
+            <div class="bios-row"><span>Licence UEFI</span><span id="bios-lic-state">Vérification requise</span></div>
+        </div>
+        <div class="bios-box">
+            <h4 style="color:#38bdf8;margin-bottom:10px">Options de démarrage & Sécurité</h4>
+            <div class="bios-row"><span>Secure Boot</span><input type="checkbox" checked></div>
+            <div class="bios-row"><span>Virtualisation Linux KVM</span><input type="checkbox" checked></div>
+            <div class="bios-row"><span>NVIDIA Resizable BAR</span><input type="checkbox" checked></div>
+            <div class="bios-row"><span>Ordre Boot #1</span><span>NVMe LiveOS Linux</span></div>
+        </div>
+    </div>
+    <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:12px">
+        <button class="btn sec" onclick="closeBIOS()">Quitter sans enregistrer</button>
+        <button class="btn green" onclick="saveAndRebootBIOS()">Enregistrer et Redémarrer (F10)</button>
+    </div>
+</div>
+
+<!-- Écran de redémarrage -->
+<div id="reboot-screen">
+    <div class="spin"></div>
+    <h3 id="reboot-msg">Redémarrage de LiveOS 12 en cours...</h3>
+</div>
+
+<!-- Écran de verrouillage avec Licence Required -->
+<div id="lock-screen">
+    <div class="lock-clock" id="lock-time">10:39</div>
+    <div class="lock-date" id="lock-date">Jeudi 17 Décembre 2026</div>
+    <div class="user-avatar">L</div>
+    <h2 id="lock-username">Utilisateur LiveOS</h2>
+
+    <div class="lic-box" id="lic-panel">
+        <div style="font-weight:700;color:#dc2626;font-size:.92rem">🔑 Licence requise pour déverrouiller</div>
+        <div style="font-size:.78rem;color:#64748b;margin-top:2px">Entrez la clé d'activation LiveOS 12</div>
+        <input type="text" id="lic-input" class="lic-in" placeholder="XXXX-XXXX-XXXX-XXXX" maxlength="19" onkeydown="if(event.key==='Enter')verifyLicense()">
+        <div id="lic-msg" style="font-size:.78rem;color:#dc2626;min-height:18px;margin-bottom:6px"></div>
+        <button class="login-btn" onclick="verifyLicense()">Vérifier la licence et entrer</button>
+    </div>
+
+    <div id="unlocked-panel" style="display:none;margin-top:14px;width:240px">
+        <div style="color:#16a34a;font-weight:600;font-size:.85rem;text-align:center;margin-bottom:8px">✓ Licence officielle activée</div>
+        <button class="login-btn" onclick="document.getElementById('lock-screen').classList.add('hidden')">Se connecter</button>
+    </div>
+
+    <button class="bios-lock-btn" onclick="openBIOS()">⚙️ Ouvrir le BIOS (Plein écran)</button>
+</div>
+
+<header class="top-bar">
+    <div class="top-left">
+        <span>💠 <strong id="os-ver-top">LiveOS 12.0</strong></span>
+        <span>|</span>
+        <span id="live-city">📍 Molenbeek-Saint-Jean, Belgique</span>
+        <span id="top-vpn-badge" class="pill vpn-pill">🛡️ VPN Actif</span>
+        <span class="pill av-pill" onclick="openWin('av-win')" style="cursor:pointer">🛡️ LiveDefender OK</span>
+    </div>
+    <div class="top-right">
+        <span id="top-wifi">📶 LiveBox_5G</span>
+        <span>🔋 100%</span>
+        <span id="top-time">10:39:00</span>
+    </div>
+</header>
+
+<main id="desktop">
+    <div class="desktop-icons" id="desktop-grid"></div>
+    <div class="search-wrap">
+        <div class="search-bar"><span>🔍</span><input type="text" id="search-in" placeholder="Rechercher une application, BIOS, Antivirus..." oninput="searchOS(this.value)"></div>
+        <div id="search-drop" class="search-drop"></div>
+    </div>
+
+    <!-- Lanceur -->
+    <div id="home-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'home-win')"><span>💠 Toutes les applications</span><button class="close-btn" onclick="closeWin('home-win')"></button></div>
+        <div class="win-body"><div class="app-grid" id="launcher-grid"></div></div>
+    </div>
+
+    <!-- Navigateur Google iframe forcé -->
+    <div id="browser-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'browser-win')"><span>🌐 Navigateur LiveWeb — Google</span><button class="close-btn" onclick="closeWin('browser-win')"></button></div>
+        <div class="browser-bar">
+            <button class="btn sec" onclick="setBrowser('https://www.google.com/webhp?igu=1')">Google</button>
+            <input type="text" id="url-in" value="https://www.google.com/webhp?igu=1" onkeydown="if(event.key==='Enter')goUrl()">
+            <button class="btn" onclick="goUrl()">Aller</button>
+        </div>
+        <div style="flex:1;background:#fff"><iframe id="browser-iframe" src="https://www.google.com/webhp?igu=1" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe></div>
+    </div>
+
+    <!-- Antivirus LiveDefender -->
+    <div id="av-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'av-win')"><span>🛡️ LiveDefender Antivirus Linux</span><button class="close-btn" onclick="closeWin('av-win')"></button></div>
+        <div class="av-body">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <div><strong style="color:#16a34a">Système protégé en temps réel</strong><div style="font-size:.8rem;color:#64748b">Base virale : Décembre 2026 • Noyau Linux 6.11</div></div>
+                <button class="btn" onclick="startScan()">Lancer une analyse</button>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" id="av-prog"></div></div>
+            <div id="av-status" style="font-size:.85rem;color:#334155">Aucune menace détectée sur LiveOS.</div>
+            <div class="spec-card">
+                <div class="spec-row"><span>Protection en temps réel</span><input type="checkbox" checked></div>
+                <div class="spec-row"><span>Bouclier Web & Anti-Phishing</span><input type="checkbox" checked></div>
+                <div class="spec-row"><span>Pare-feu matériel RTX / Réseau</span><input type="checkbox" checked></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Terminal Sombre -->
+    <div id="term-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'term-win')"><span>💻 Terminal Linux — liveos@rtx4090:~</span><button class="close-btn" onclick="closeWin('term-win')"></button></div>
+        <div class="term-body" id="term-out" onclick="document.getElementById('term-in').focus()">
+            <div>LiveOS 12 (Linux Kernel 6.11 x86_64) — NVIDIA RTX 4090</div>
+            <div style="color:#8b949e">Commandes : help, neofetch, nvidia-smi, reboot, ls, clear</div>
+            <div class="term-row"><span style="color:#58a6ff;font-weight:bold">liveos@rtx4090:~$</span><input type="text" id="term-in" autocomplete="off" onkeydown="runCmd(event)"></div>
+        </div>
+    </div>
+
+    <!-- Gestionnaire des tâches -->
+    <div id="taskmgr-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'taskmgr-win')"><span>📊 Gestionnaire des tâches</span><button class="close-btn" onclick="closeWin('taskmgr-win')"></button></div>
+        <div class="tm-body">
+            <table><thead><tr><th>Processus</th><th>État</th><th>CPU</th><th>Action</th></tr></thead><tbody id="tm-list"></tbody></table>
+        </div>
+    </div>
+
+    <!-- Fichiers -->
+    <div id="files-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'files-win')"><span>📁 Explorateur de fichiers</span><button class="close-btn" onclick="closeWin('files-win')"></button></div>
+        <div class="win-body"><div class="file-list" id="files-list"></div></div>
+    </div>
+
+    <!-- LiveStore -->
+    <div id="store-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'store-win')"><span>🛍 LiveStore</span><button class="close-btn" onclick="closeWin('store-win')"></button></div>
+        <div class="win-body"><div class="store-grid" id="store-grid"></div></div>
+    </div>
+
+    <!-- Paramètres complets -->
+    <div id="settings-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'settings-win')"><span>⚙️ Paramètres système LiveOS</span><button class="close-btn" onclick="closeWin('settings-win')"></button></div>
+        <div class="win-body">
+            <div class="set-side">
+                <button class="tab-btn active" onclick="setTab(event,'p-specs')">💻 Spécifications & Licence</button>
+                <button class="tab-btn" onclick="setTab(event,'p-update')">🔄 Mises à jour & Redémarrer</button>
+                <button class="tab-btn" onclick="setTab(event,'p-wifi')">📶 Wi-Fi & Réseau</button>
+                <button class="tab-btn" onclick="setTab(event,'p-vpn')">🛡️ VPN Sécurisé</button>
+                <button class="tab-btn" onclick="setTab(event,'p-lock')">🔒 Verrouillage & BIOS</button>
+                <button class="tab-btn" onclick="setTab(event,'p-perf')">⚡ Performances RTX 4090</button>
+                <button class="tab-btn" onclick="setTab(event,'p-disp')">🖥️ Affichage & Bureau</button>
+                <button class="tab-btn" onclick="setTab(event,'p-sound')">🔊 Son & Bluetooth</button>
+                <button class="tab-btn" onclick="setTab(event,'p-priv')">🛡️ Confidentialité & Pare-feu</button>
+            </div>
+
+            <!-- Spécifications -->
+            <div id="p-specs" class="set-panel active">
+                <h3>Spécifications & Activation</h3>
+                <div class="spec-card">
+                    <div class="spec-row"><span>Système d'exploitation</span><strong id="spec-os-ver" style="color:#2563eb">LiveOS (Édition 12.0)</strong></div>
+                    <div class="spec-row"><span>Noyau</span><strong style="color:#2563eb">Linux Kernel 6.11 (x86_64)</strong></div>
+                    <div class="spec-row"><span>Carte Graphique</span><strong style="color:#2563eb">NVIDIA GeForce RTX 4090 (24 Go)</strong></div>
+                    <div class="spec-row"><span>Statut Licence</span><strong id="spec-lic-status" style="color:#16a34a">Activée (2016-2016-2016-2016)</strong></div>
+                </div>
+            </div>
+
+            <!-- Mises à jour & Redémarrage -->
+            <div id="p-update" class="set-panel">
+                <h3>LiveUpdate & Alimentation</h3>
+                <div class="spec-card">
+                    <div class="spec-row">
+                        <div><strong id="upd-title">LiveOS 12.1 Service Pack disponible</strong><div style="font-size:.78rem;color:#64748b" id="upd-desc">Inclut les pilotes NVIDIA RTX 4090 v566 et correctifs Linux.</div></div>
+                        <button id="upd-btn" class="btn" onclick="installUpdate()">Installer la mise à jour</button>
+                    </div>
+                    <div class="prog-bar" id="upd-bar" style="display:none;margin-top:8px"><div class="prog-fill" id="upd-fill"></div></div>
+                </div>
+                <div class="spec-card">
+                    <div class="spec-row">
+                        <div><strong>Redémarrer le système</strong><div style="font-size:.78rem;color:#64748b">Redémarre le noyau Linux et applique les modifications.</div></div>
+                        <button class="btn red" onclick="rebootOS('Redémarrage de LiveOS 12...')">🔄 Redémarrer maintenant</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wi-Fi -->
+            <div id="p-wifi" class="set-panel">
+                <h3>Wi-Fi & Connexions</h3>
+                <div class="spec-row"><strong>Activer le Wi-Fi</strong><input type="checkbox" id="wifi-master" checked onchange="renderWifi()"></div>
+                <div id="wifi-list" style="margin-top:8px"></div>
+                <div class="spec-card" style="margin-top:10px">
+                    <div style="font-weight:600;font-size:.85rem;margin-bottom:6px">➕ Ajouter un réseau Wi-Fi</div>
+                    <div style="display:flex;gap:8px">
+                        <input type="text" id="new-ssid" class="input-sm" placeholder="Nom Wi-Fi (SSID)">
+                        <input type="password" id="new-pass" class="input-sm" placeholder="Mot de passe">
+                        <button class="btn" onclick="addWifi()">Connecter</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VPN -->
+            <div id="p-vpn" class="set-panel">
+                <h3>LiveVPN Sécurisé</h3>
+                <div class="spec-card">
+                    <div class="spec-row">
+                        <div><strong>Protection VPN</strong><div style="font-size:.78rem;color:#64748b" id="vpn-txt">Déconnecté</div></div>
+                        <button id="vpn-btn" class="btn" onclick="toggleVPN()">Activer</button>
+                    </div>
+                    <div class="spec-row">
+                        <span>Serveur</span>
+                        <select id="vpn-srv" class="input-sm">
+                            <option value="185.22.14.9">🇧🇪 Bruxelles, Belgique</option>
+                            <option value="194.5.82.11">🇫🇷 Paris, France</option>
+                            <option value="178.19.40.3">🇨🇭 Zurich, Suisse</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Verrouillage & BIOS -->
+            <div id="p-lock" class="set-panel">
+                <h3>Paramètres de verrouillage & UEFI BIOS</h3>
+                <div class="spec-card">
+                    <div class="spec-row">
+                        <div><strong>Accéder au BIOS UEFI en plein écran</strong><div style="font-size:.78rem;color:#64748b">Configure le matériel RTX 4090, Secure Boot et l'ordre de démarrage.</div></div>
+                        <button class="btn" onclick="openBIOS()">Ouvrir le BIOS</button>
+                    </div>
+                    <div class="spec-row">
+                        <div><strong>Exiger la clé de licence au verrouillage</strong><div style="font-size:.78rem;color:#64748b">Code : 2016-2016-2016-2016</div></div>
+                        <input type="checkbox" id="req-lic-chk" checked>
+                    </div>
+                    <div class="spec-row">
+                        <span>Verrouiller la session maintenant</span>
+                        <button class="btn sec" onclick="lockOS()">🔒 Verrouiller</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performances RTX 4090 -->
+            <div id="p-perf" class="set-panel">
+                <h3>Alimentation & Performances NVIDIA RTX 4090</h3>
+                <div class="spec-card">
+                    <div class="spec-row"><span>Mode d'alimentation</span><select class="input-sm"><option>Performances Maximales (RTX 4090 Boost)</option><option>Équilibré</option><option>Économie d'énergie</option></select></div>
+                    <div class="spec-row"><span>DLSS 3.5 Frame Generation</span><input type="checkbox" checked></div>
+                    <div class="spec-row"><span>Accélération matérielle Linux Wayland</span><input type="checkbox" checked></div>
+                </div>
+            </div>
+
+            <!-- Affichage -->
+            <div id="p-disp" class="set-panel">
+                <h3>Affichage & Bureau</h3>
+                <div class="spec-card">
+                    <div class="spec-row"><span>Icônes sur l'écran d'accueil</span><input type="checkbox" checked onchange="document.getElementById('desktop-grid').style.display=this.checked?'grid':'none'"></div>
+                    <div class="spec-row"><span>Luminosité</span><input type="range" min="60" max="100" value="100" oninput="document.body.style.filter='brightness('+this.value+'%)'"></div>
+                    <div class="spec-row"><span>Résolution</span><strong>3840 x 2160 (4K 144Hz)</strong></div>
+                </div>
+            </div>
+
+            <!-- Son & Bluetooth -->
+            <div id="p-sound" class="set-panel">
+                <h3>Son & Bluetooth</h3>
+                <div class="spec-card">
+                    <div class="spec-row"><span>Volume principal</span><input type="range" min="0" max="100" value="85"></div>
+                    <div class="spec-row"><span>Sortie Audio</span><strong>NVIDIA High Definition Audio</strong></div>
+                    <div class="spec-row"><span>Bluetooth Linux</span><input type="checkbox" checked></div>
+                </div>
+            </div>
+
+            <!-- Confidentialité -->
+            <div id="p-priv" class="set-panel">
+                <h3>Confidentialité & Pare-feu Linux</h3>
+                <div class="spec-card">
+                    <div class="spec-row"><span>Pare-feu UFW</span><input type="checkbox" checked></div>
+                    <div class="spec-row"><span>Télémétrie désactivée</span><input type="checkbox" checked></div>
+                    <div class="spec-row"><span>Chiffrement disque LUKS</span><strong style="color:#16a34a">Actif</strong></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bloc-notes -->
+    <div id="notepad-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'notepad-win')"><span>📝 Bloc-notes</span><button class="close-btn" onclick="closeWin('notepad-win')"></button></div>
+        <div style="padding:6px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;gap:8px">
+            <button class="btn sec" onclick="document.getElementById('notepad-text').value=''">Nouveau</button>
+            <button class="btn" onclick="saveNote()">Enregistrer (.txt)</button>
+        </div>
+        <textarea id="notepad-text" placeholder="Écrivez vos notes ici..."></textarea>
+    </div>
+
+    <!-- App dynamique -->
+    <div id="custom-win" class="window">
+        <div class="win-head" onmousedown="drag(event,'custom-win')"><span id="custom-title">App</span><button class="close-btn" onclick="closeWin('custom-win')"></button></div>
+        <div class="win-body" id="custom-body" style="padding:20px;flex-direction:column;gap:10px;background:#fff"></div>
+    </div>
+</main>
+
+<footer class="dock" id="dock-bar"></footer>
+
+<script>
+let zIdx = 20;
+let licenseVerified = false;
+
+/* Licence Required : 2016-2016-2016-2016 */
+function verifyLicense() {
+    const val = document.getElementById('lic-input').value.trim();
+    const msg = document.getElementById('lic-msg');
+    if (val === '2016-2016-2016-2016') {
+        licenseVerified = true;
+        msg.style.color = '#16a34a';
+        msg.textContent = 'Licence valide ! Déverrouillage...';
+        document.getElementById('bios-lic-state').textContent = 'Activée (2016-2016-2016-2016)';
+        setTimeout(() => {
+            document.getElementById('lock-screen').classList.add('hidden');
+            document.getElementById('lic-panel').style.display = 'none';
+            document.getElementById('unlocked-panel').style.display = 'block';
+        }, 500);
+    } else {
+        msg.style.color = '#dc2626';
+        msg.textContent = 'Clé invalide. Requis : 2016-2016-2016-2016';
+    }
+}
+
+function lockOS() {
+    if (document.getElementById('req-lic-chk').checked) {
+        licenseVerified = false;
+        document.getElementById('lic-input').value = '';
+        document.getElementById('lic-msg').textContent = '';
+        document.getElementById('lic-panel').style.display = 'block';
+        document.getElementById('unlocked-panel').style.display = 'none';
+    }
+    document.getElementById('lock-screen').classList.remove('hidden');
+}
+
+/* BIOS & Redémarrages */
+function openBIOS() { document.getElementById('bios-screen').classList.add('active'); }
+function closeBIOS() { document.getElementById('bios-screen').classList.remove('active'); }
+function saveAndRebootBIOS() {
+    closeBIOS();
+    rebootOS('Enregistrement BIOS et redémarrage...');
+}
+function rebootOS(txt) {
+    const rb = document.getElementById('reboot-screen');
+    document.getElementById('reboot-msg').textContent = txt;
+    rb.classList.add('active');
+    setTimeout(() => {
+        rb.classList.remove('active');
+        lockOS();
+    }, 2200);
+}
+
+/* Mises à jour */
+function installUpdate() {
+    const bar = document.getElementById('upd-bar');
+    const fill = document.getElementById('upd-fill');
+    const btn = document.getElementById('upd-btn');
+    bar.style.display = 'block';
+    btn.disabled = true;
+    btn.textContent = 'Téléchargement...';
+    let p = 0;
+    const iv = setInterval(() => {
+        p += 25;
+        fill.style.width = p + '%';
+        if (p >= 100) {
+            clearInterval(iv);
+            document.getElementById('os-ver-top').textContent = 'LiveOS 12.1';
+            document.getElementById('spec-os-ver').textContent = 'LiveOS (Édition 12.1 SP1)';
+            document.getElementById('upd-title').textContent = 'LiveOS 12.1 installé ✓';
+            document.getElementById('upd-desc').textContent = 'Votre système est à jour.';
+            btn.textContent = 'Redémarrer pour finaliser';
+            btn.disabled = false;
+            btn.className = 'btn green';
+            btn.onclick = () => rebootOS('Application des mises à jour LiveOS 12.1...');
+        }
+    }, 450);
+}
+
+/* Antivirus */
+function startScan() {
+    const fill = document.getElementById('av-prog');
+    const st = document.getElementById('av-status');
+    let p = 0;
+    st.textContent = 'Analyse des fichiers système Linux et pilotes RTX 4090...';
+    const iv = setInterval(() => {
+        p += 20;
+        fill.style.width = p + '%';
+        if (p >= 100) {
+            clearInterval(iv);
+            st.style.color = '#16a34a';
+            st.textContent = 'Analyse terminée : 0 menace détectée (14 820 fichiers vérifiés).';
+        }
+    }, 300);
+}
+
+/* Horloge & Ville temps réel */
+function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2,'0'), m = String(now.getMinutes()).padStart(2,'0'), s = String(now.getSeconds()).padStart(2,'0');
+    document.getElementById('lock-time').textContent = `${h}:${m}`;
+    document.getElementById('top-time').textContent = `${h}:${m}:${s}`;
+    document.getElementById('lock-date').textContent = now.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* Wi-Fi & VPN */
+let activeWifi = "LiveBox_5G";
+let wifis = ["LiveBox_5G", "Proximus-5G", "VOO-FreeWiFi"];
+function renderWifi() {
+    const l = document.getElementById('wifi-list');
+    l.innerHTML = '';
+    if (!document.getElementById('wifi-master').checked) { document.getElementById('top-wifi').textContent = '📴 Coupé'; return; }
+    wifis.forEach(w => {
+        const d = document.createElement('div');
+        d.className = 'spec-row';
+        d.innerHTML = `<span>📶 ${w}</span><button class="btn ${w===activeWifi?'green':'sec'}" onclick="activeWifi='${w}';renderWifi()">${w===activeWifi?'Connecté ✓':'Connecter'}</button>`;
+        l.appendChild(d);
+    });
+    document.getElementById('top-wifi').textContent = '📶 ' + activeWifi;
+}
+function addWifi() {
+    const s = document.getElementById('new-ssid').value.trim();
+    if (!s) return;
+    wifis.unshift(s); activeWifi = s; document.getElementById('new-ssid').value = ''; document.getElementById('new-pass').value = '';
+    renderWifi();
+}
+renderWifi();
+
+let vpnOn = false;
+function toggleVPN() {
+    vpnOn = !vpnOn;
+    document.getElementById('top-vpn-badge').classList.toggle('active', vpnOn);
+    document.getElementById('vpn-btn').textContent = vpnOn ? 'Désactiver' : 'Activer';
+    document.getElementById('vpn-txt').textContent = vpnOn ? 'Protégé (' + document.getElementById('vpn-srv').value + ')' : 'Déconnecté';
+}
+
+/* Applications, Bureau, Store, Fichiers */
+const apps = [
+    { id: 'home-win', name: 'Applications', icon: '💠', sys: true, desk: false },
+    { id: 'browser-win', name: 'Google', icon: '🌐', sys: true, desk: true },
+    { id: 'files-win', name: 'Fichiers', icon: '📁', sys: true, desk: true },
+    { id: 'store-win', name: 'LiveStore', icon: '🛍', sys: true, desk: true },
+    { id: 'av-win', name: 'Antivirus', icon: '🛡️', sys: true, desk: true },
+    { id: 'notepad-win', name: 'Bloc-notes', icon: '📝', sys: true, desk: true },
+    { id: 'term-win', name: 'Terminal', icon: '💻', sys: true, desk: true },
+    { id: 'taskmgr-win', name: 'Tâches', icon: '📊', sys: true, desk: true },
+    { id: 'settings-win', name: 'Paramètres', icon: '⚙️', sys: true, desk: true }
+];
+const catalog = [
+    { id: 'app-blender', name: 'Blender RTX', icon: '🎨', desc: 'Rendu 3D NVIDIA RTX 4090.', files: ['blender_rtx4090.bin'] },
+    { id: 'app-music', name: 'LiveMusic', icon: '🎵', desc: 'Audio HD Linux.', files: ['livemusic.app'] }
+];
+const files = [{ name: '📂 Documents', type: 'Dossier' }, { name: '⚙️ nvidia_rtx4090.conf', type: '4 Ko' }];
+
+function renderAll() {
+    const dg = document.getElementById('desktop-grid'); dg.innerHTML = '';
+    apps.filter(a => a.desk).forEach(a => {
+        const d = document.createElement('div'); d.className = 'd-icon';
+        d.innerHTML = `<div class="d-icon-box">${a.icon}</div><span>${a.name}</span>`;
+        d.onclick = () => launch(a); dg.appendChild(d);
+    });
+    const dk = document.getElementById('dock-bar'); dk.innerHTML = '';
+    apps.forEach(a => {
+        const d = document.createElement('div'); d.className = 'dock-icon'; d.title = a.name; d.textContent = a.icon;
+        d.onclick = () => launch(a); dk.appendChild(d);
+    });
+    const lb = document.createElement('button'); lb.className = 'lock-btn'; lb.textContent = '🔒 Verrouiller'; lb.onclick = lockOS; dk.appendChild(lb);
+
+    const lg = document.getElementById('launcher-grid'); lg.innerHTML = '';
+    apps.filter(a => a.id !== 'home-win').forEach(a => {
+        const t = document.createElement('div'); t.className = 'app-tile';
+        t.innerHTML = `<span>${a.icon}</span><span>${a.name}</span>`;
+        t.onclick = () => { closeWin('home-win'); launch(a); }; lg.appendChild(t);
+    });
+    const sg = document.getElementById('store-grid'); sg.innerHTML = '';
+    catalog.forEach(c => {
+        const inst = apps.some(a => a.id === c.id);
+        const card = document.createElement('div'); card.className = 'store-card';
+        card.innerHTML = `<div><strong>${c.icon} ${c.name}</strong><p style="font-size:.78rem;color:#64748b">${c.desc}</p></div><button class="btn" onclick="instApp('${c.id}')">${inst?'Installé ✓':'Installer'}</button>`;
+        sg.appendChild(card);
+    });
+    const fl = document.getElementById('files-list'); fl.innerHTML = '';
+    files.forEach(f => {
+        const r = document.createElement('div'); r.className = 'file-item';
+        r.innerHTML = `<span>${f.name}</span><span>${f.type}</span>`; fl.appendChild(r);
+    });
+    const tm = document.getElementById('tm-list'); tm.innerHTML = '';
+    apps.filter(a => a.id !== 'home-win').forEach(a => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${a.icon} ${a.name}</td><td style="color:#16a34a">Actif</td><td>1.2%</td><td><button class="btn sec" style="padding:2px 6px" onclick="closeWin('${a.id}')">Fermer</button></td>`;
+        tm.appendChild(tr);
+    });
+}
+function instApp(id) {
+    const c = catalog.find(x => x.id === id);
+    if (!c || apps.some(a => a.id === id)) return;
+    apps.push({ id: c.id, name: c.name, icon: c.icon, sys: false, desk: true });
+    c.files.forEach(fn => files.push({ name: '📦 ' + fn, type: 'Installé' }));
+    renderAll();
+}
+function launch(a) {
+    if (a.sys) openWin(a.id);
+    else { document.getElementById('custom-title').textContent = a.icon + ' ' + a.name; document.getElementById('custom-body').innerHTML = `<h3>${a.icon} ${a.name}</h3><p>Application installée sur LiveOS 12.</p>`; openWin('custom-win'); }
+}
+function openWin(id) { const w = document.getElementById(id); if (w) { w.classList.add('open'); w.style.zIndex = ++zIdx; } }
+function closeWin(id) { const w = document.getElementById(id); if (w) w.classList.remove('open'); }
+function searchOS(q) {
+    const d = document.getElementById('search-drop'); const v = q.trim().toLowerCase();
+    if (!v) { d.classList.remove('visible'); return; }
+    d.innerHTML = '';
+    apps.filter(a => a.name.toLowerCase().includes(v)).forEach(a => {
+        const i = document.createElement('div'); i.className = 'search-item'; i.innerHTML = `${a.icon} ${a.name}`;
+        i.onclick = () => { launch(a); d.classList.remove('visible'); }; d.appendChild(i);
+    });
+    d.classList.add('visible');
+}
+function setBrowser(u) { document.getElementById('url-in').value = u; document.getElementById('browser-iframe').src = u; }
+function goUrl() { let u = document.getElementById('url-in').value.trim(); if (!u.startsWith('http')) u = 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(u); setBrowser(u); }
+function runCmd(e) {
+    if (e.key !== 'Enter') return;
+    const inp = document.getElementById('term-in'), cmd = inp.value.trim(), out = document.getElementById('term-out'), row = inp.parentElement;
+    const h = document.createElement('div'); h.innerHTML = `<span style="color:#58a6ff">liveos@rtx4090:~$</span> ${cmd}`; out.insertBefore(h, row);
+    const r = document.createElement('div');
+    if (cmd === 'reboot') { rebootOS('Redémarrage depuis le terminal...'); }
+    else if (cmd === 'neofetch') r.textContent = 'OS: LiveOS 12 | Kernel: Linux 6.11 | GPU: NVIDIA RTX 4090';
+    else if (cmd === 'nvidia-smi') r.textContent = 'GPU 0: NVIDIA GeForce RTX 4090 | Temp: 40C | 24GB VRAM';
+    else if (cmd === 'ls') r.textContent = files.map(f => f.name).join('  ');
+    else if (cmd === 'clear') { Array.from(out.children).forEach(el => { if (el !== row) el.remove(); }); inp.value = ''; return; }
+    else r.textContent = 'Commande exécutée : ' + cmd;
+    out.insertBefore(r, row); inp.value = ''; out.scrollTop = out.scrollHeight;
+}
+function setTab(e, id) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.set-panel').forEach(p => p.classList.remove('active'));
+    e.currentTarget.classList.add('active'); document.getElementById(id).classList.add('active');
+}
+function saveNote() {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([document.getElementById('notepad-text').value], { type: 'text/plain' })); a.download = 'note.txt'; a.click();
+}
+function drag(e, id) {
+    const w = document.getElementById(id); w.style.zIndex = ++zIdx;
+    const ox = e.clientX - w.offsetLeft, oy = e.clientY - w.offsetTop;
+    function mv(ev) { w.style.left = (ev.clientX - ox) + 'px'; w.style.top = (ev.clientY - oy) + 'px'; }
+    function up() { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); }
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+}
+renderAll();
+</script>
+</body>
+</html>
