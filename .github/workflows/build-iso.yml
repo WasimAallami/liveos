@@ -23,6 +23,15 @@ jobs:
           printf "xset s off\nxset -dpms\nxset s noblank\nwhile true; do\n  chromium --kiosk --noerrdialogs --disable-infobars --incognito --no-first-run file:///var/www/html/index.html\ndone &\n" > config/includes.chroot/etc/xdg/openbox/autostart
           sudo lb build
           mv *.iso liveos-12.iso
+                - name: Publier LiveOS 12 en téléchargement public
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v12.0
+          name: LiveOS 12
+          files: iso/liveos-12.iso
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: liveos-12-iso
