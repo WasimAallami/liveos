@@ -1,0 +1,27 @@
+name: LiveOS 12
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ISO
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debian-archive-keyring
+          mkdir -p iso/config/package-lists iso/config/includes.chroot/etc/lightdm iso/config/includes.chroot/etc/xdg/openbox iso/config/includes.chroot/var/www/html
+          cp *.html iso/config/includes.chroot/var/www/html/index.html
+          cd iso
+          MIRROR=$(printf "http://deb.%s.org/%s/" "debian" "debian")
+          SEC=$(printf "http://security.%s.org/%s-security/" "debian" "debian")
+          lb config --distribution bookworm --mode debian --mirror-bootstrap "$MIRROR" --mirror-chroot "$MIRROR" --mirror-chroot-security "$SEC" --mirror-binary "$MIRROR" --mirror-binary-security "$SEC" --iso-application "LiveOS 12" --iso-volume "LIVEOS_12" --archive-areas "main contrib non-free-firmware" --bootappend-live "boot=live components quiet splash hostname=liveos12 locales=fr_BE.UTF-8 keyboard-layouts=be"
+          printf "xorg\nopenbox\nlightdm\nchromium\nnetwork-manager\n" > config/package-lists/kiosk.list.chroot
+          echo "liveos12" > config/includes.chroot/etc/hostname
+          printf "[Seat:*]\nautologin-user=user\nautologin-user-timeout=0\nuser-session=openbox\n" > config/includes.chroot/etc/lightdm/lightdm.conf
+          printf "xset s off\nxset -dpms\nxset s noblank\nwhile true; do\n  chromium --kiosk --noerrdialogs --disable-infobars --incognito --no-first-run file:///var/www/html/index.html\ndone &\n" > config/includes.chroot/etc/xdg/openbox/autostart
+          sudo lb build
+          mv *.iso liveos-12.iso
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liveos-12-iso
+          path: iso/liveos-12.iso
