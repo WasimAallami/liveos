@@ -8,7 +8,10 @@ jobs:
       - name: Build ISO
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build debian-archive-keyring
+          sudo apt-get install -y debootstrap xorriso isolinux syslinux-utils squashfs-tools debian-archive-keyring wget
+          DEB_URL=$(printf "http://deb.%s.org/%s/pool/main/l/live-build/live-build_20230502_all.deb" "debian" "debian")
+          wget -q "$DEB_URL" -O live-build.deb
+          sudo dpkg -i live-build.deb || sudo apt-get install -f -y
           mkdir -p iso/config/package-lists iso/config/includes.chroot/etc/lightdm iso/config/includes.chroot/etc/xdg/openbox iso/config/includes.chroot/var/www/html
           cp *.html iso/config/includes.chroot/var/www/html/index.html
           cd iso
