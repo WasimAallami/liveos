@@ -10,7 +10,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y live-build
           mkdir -p iso/config/package-lists iso/config/includes.chroot/etc/lightdm iso/config/includes.chroot/etc/xdg/openbox iso/config/includes.chroot/var/www/html
-          cp index.html iso/config/includes.chroot/var/www/html/index.html
+          cp *.html iso/config/includes.chroot/var/www/html/index.html
           cd iso
           lb config --distribution bookworm --debian-installer live --iso-application "LiveOS 12" --iso-volume "LIVEOS_12" --image-name "liveos-12" --archive-areas "main contrib non-free-firmware" --bootappend-live "boot=live components quiet splash hostname=liveos12 locales=fr_BE.UTF-8 keyboard-layouts=be"
           printf "xorg\nopenbox\nlightdm\nchromium\nnetwork-manager\n" > config/package-lists/kiosk.list.chroot
@@ -22,4 +22,3 @@ jobs:
         with:
           name: liveos-12-iso
           path: iso/*.iso
-
